@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from "react";
 import {
     BarcodeScannerResultWithSize,
-    BarcodeScannerViewConfiguration,
+    BarcodeScannerViewConfiguration, CameraInfo,
     IBarcodeScannerHandle,
 } from "scanbot-web-sdk/@types";
 
@@ -12,6 +12,8 @@ export default function BarcodeScannerPage() {
 
     const handle = useRef<IBarcodeScannerHandle | null>(null);
     const [toast, setToast] = React.useState<string | undefined>(undefined);
+    const [cameras, setCameras] = React.useState<CameraInfo[]>([]);
+    const [selectedCamera, setSelectedCamera] = React.useState<string | undefined>();
 
     const onBarcodesDetected = (result: BarcodeScannerResultWithSize) => {
 
@@ -26,6 +28,7 @@ export default function BarcodeScannerPage() {
 
         async function load() {
             await SBSDKService.initialize();
+
             const config: BarcodeScannerViewConfiguration = {
                 containerId: ContainerId.BarcodeScanner,
                 onBarcodesDetected: onBarcodesDetected,
@@ -33,7 +36,15 @@ export default function BarcodeScannerPage() {
                     returnBarcodeImage: true,
                 }
             };
-            handle.current = await SBSDKService.SDK.createBarcodeScanner(config);
+
+            const scanner = await SBSDKService.SDK.createBarcodeScanner(config);
+            handle.current = scanner;
+
+            const cams = await scanner.fetchAvailableCameras();
+            setCameras(cams);
+
+            const active = scanner.getActiveCameraInfo();
+            setSelectedCamera(active?.deviceId);
         }
 
         load().then(() => {
@@ -46,5 +57,25 @@ export default function BarcodeScannerPage() {
         }
     }, []);
 
-    return <SBSDKPage title={"Barcode Scanner"} containerId={ContainerId.BarcodeScanner} toast={{ text: toast }} />
+    const handleCameraChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+        const deviceId = e.target.value;
+        setSelectedCamera(deviceId);
+
+        // SBSDK: update the running scanner
+        handle.current?.switchCamera(deviceId);
+    };
+
+    return (
+        <>
+            <h2>Select Camera</h2>
+            <select value={selectedCamera} onChange={handleCameraChange}>
+                {cameras.map(cam => (
+                    <option key={cam.deviceId} value={cam.deviceId}>
+                        {cam.label || "Unnamed Camera"}
+                    </option>
+                ))}
+            </select>
+            <SBSDKPage title={"Barcode Scanner"} containerId={ContainerId.BarcodeScanner} toast={{ text: toast }} />
+        </>
+    );
 }
